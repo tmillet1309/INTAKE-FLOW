@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Client Intake Decision Flow</title>
+  <style>
+    :root{
+      --bg: #0f172a;            /* slate-900 */
+      --card: #111827;          /* gray-900 */
+      --muted: #94a3b8;         /* slate-400 */
+      --text: #e5e7eb;          /* gray-200 */
+      --accent: #22d3ee;        /* cyan-400 */
+      --accent2: #f59e0b;       /* amber-500 */
+      --good: #34d399;          /* emerald-400 */
+      --bad: #f87171;           /* red-400 */
+      --wait: #a78bfa;          /* violet-400 */
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: radial-gradient(80rem 80rem at 10% -20%, #0ea5e922, transparent 60%),
+                  radial-gradient(60rem 60rem at 110% 0%, #f59e0b22, transparent 50%),
+                  var(--bg);
+      color: var(--text);
+    }
+    header{
+      position:sticky; top:0; z-index:10;
+      background: linear-gradient(180deg, rgba(17,24,39,0.95), rgba(17,24,39,0.6));
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid #1f2937;
+    }
+    .wrap{max-width:1000px; margin:0 auto; padding:1rem 1.25rem}
+    h1{margin:.2rem 0 0; font-size:clamp(1.2rem, 2.8vw, 1.8rem); letter-spacing:.3px}
+    .subtitle{color:var(--muted); font-size:.9rem}
+
+    .app{display:grid; grid-template-columns: 1fr 360px; gap:1rem; align-items:start; margin-top:1rem}
+    @media (max-width: 900px){ .app{grid-template-columns:1fr} }
+
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border: 1px solid #1f2937; border-radius:18px; padding:1rem; box-shadow: 0 10px 30px #00000033;
+    }
+    .flow-card{padding:1.25rem}
+    .node-title{font-size:1rem; color:#cbd5e1; letter-spacing:.2px}
+    .question{font-size: clamp(1.1rem, 3.2vw, 1.35rem); margin:.3rem 0 1rem;}
+    .hint{color:var(--muted); font-size:.85rem}
+    .chips{display:flex; flex-wrap:wrap; gap:.5rem; margin:.75rem 0}
+    .chip{padding:.25rem .55rem; border-radius:999px; font-size:.8rem; border:1px dashed #334155; color:#94a3b8}
+
+    .btns{display:flex; flex-wrap:wrap; gap:.6rem}
+    button{
+      border:none; cursor:pointer; padding:.75rem 1rem; border-radius:12px; font-weight:600;
+      transition:transform .08s ease, box-shadow .12s ease, background .2s ease;
+      box-shadow: 0 4px 14px rgba(0,0,0,.25);
+    }
+    button:active{transform:translateY(1px)}
+    .yes{background:linear-gradient(180deg, #059669, #047857); color:white}
+    .no{background:linear-gradient(180deg, #ef4444, #b91c1c); color:white}
+    .maybe{background:linear-gradient(180deg, #8b5cf6, #6d28d9); color:white}
+    .ghost{background:transparent; border:1px solid #334155; color:#cbd5e1}
+
+    .progress{display:flex; gap:.3rem; margin:.75rem 0 0}
+    .dot{height:8px; width:8px; border-radius:999px; background:#334155; opacity:.7}
+    .dot.active{background:var(--accent)}
+
+    .log-card h3{margin:.3rem 0 1rem}
+    table{width:100%; border-collapse:collapse}
+    th, td{padding:.5rem; border-bottom:1px solid #1f2937; font-size:.9rem; text-align:left}
+    th{color:#cbd5e1; font-weight:700}
+    .pill{padding:.15rem .5rem; border-radius:999px; font-size:.75rem; font-weight:700; display:inline-block}
+    .pill.accept{background:#065f46; color:#a7f3d0}
+    .pill.decline{background:#7f1d1d; color:#fecaca}
+    .pill.wait{background:#312e81; color:#ddd6fe}
+
+    .toolbar{display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.75rem}
+    input, select{background:#0b1220; border:1px solid #1f2937; color:#e5e7eb; border-radius:10px; padding:.55rem .6rem}
+    input::placeholder{color:#94a3b8}
+
+    .footer{color:#94a3b8; font-size:.8rem; text-align:center; margin:1rem 0 2rem}
+    .kudos{opacity:.7}
+
+    /* Tiny confetti emojis */
+    .confetti{position:fixed; inset:0; pointer-events:none; overflow:hidden}
+    .confetti i{position:absolute; will-change:transform, opacity;}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>🧭 Client Intake Decision Flow</h1>
+      <div class="subtitle">Fast yes/no flow with local tracking (no server). Built for inhibitory‑learning‑friendly ERP practice.
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap app">
+    <!-- FLOW PANEL -->
+    <section class="card flow-card">
+      <div class="node-title">Current step</div>
+      <div id="question" class="question">Do I have availability?</div>
+      <div id="hint" class="hint">Answer left → right to breeze through the flow. You can reset anytime.</div>
+
+      <div class="chips" id="chips"></div>
+
+      <div class="btns">
+        <button class="yes" id="yesBtn">Yes ✔</button>
+        <button class="no" id="noBtn">No ✖</button>
+        <button class="maybe ghost" id="resetBtn" title="Reset">Reset ↺</button>
+      </div>
+
+      <div class="progress" id="progress"></div>
+    </section>
+
+    <!-- LOG PANEL -->
+    <aside class="card log-card">
+      <div class="toolbar">
+        <input id="clientId" placeholder="Client ID / initials" />
+        <select id="referSelect">
+          <option value="Refer">Refer</option>
+          <option value="Waitlist">Waitlist</option>
+          <option value="Decline">Decline</option>
+        </select>
+        <button class="ghost" id="exportCsv">Export CSV</button>
+        <button class="ghost" id="clearLog">Clear Log</button>
+      </div>
+      <h3>📝 Decisions</h3>
+      <table id="logTable">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Client</th>
+            <th>Outcome</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </aside>
+  </main>
+
+  <div class="footer">
+    <div class="kudos">Local only • Nothing leaves your browser • Tip: commit this file as <b>index.html</b> to a GitHub Pages repo.</div>
+  </div>
+
+  <div class="confetti" id="confetti"></div>
+
+  <script>
+    // ---- Finite State Flow ----
+    const NODES = {
+      availability: {
+        id: 'availability',
+        q: 'Do I have availability?',
+        hint: 'If not, jump to Refer/Waitlist/Decline.',
+        yes: 'schedule',
+        noEnd: 'Decline / Waitlist'
+      },
+      schedule: {
+        id: 'schedule',
+        q: 'Does our schedule line up?',
+        hint: 'Think time zone, commute, your protected hours.',
+        yes: 'frequency',
+        noEnd: 'Decline / Refer / Waitlist'
+      },
+      frequency: {
+        id: 'frequency',
+        q: 'Can I accommodate their frequency needs?',
+        hint: 'Weekly / biweekly / intensive blocks?',
+        yes: 'fit',
+        noEnd: 'Decline / Refer / Waitlist'
+      },
+      fit: {
+        id: 'fit',
+        q: 'Do I want to work with this person (personality fit)?',
+        hint: 'Chemistry matters. It’s okay to protect your energy.',
+        yes: 'knowledge',
+        noEnd: 'Decline / Refer'
+      },
+      knowledge: {
+        id: 'knowledge',
+        q: 'Do I know enough about their issue to treat effectively?',
+        hint: 'If no, research/consult and decide again or refer now.',
+        yesEnd: 'Accept client',
+        no: 'research'
+      },
+      research: {
+        id: 'research',
+        q: 'Research / consult needed. What’s your next move?',
+        hint: 'Pick a path now; you can always re-run the flow later.',
+        custom: true
+      }
+    };
+
+    let state = {
+      node: 'availability',
+      answers: {},
+      chips: []
+    };
+
+    const qEl = document.getElementById('question');
+    const hintEl = document.getElementById('hint');
+    const yesBtn = document.getElementById('yesBtn');
+    const noBtn = document.getElementById('noBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const chipsEl = document.getElementById('chips');
+    const progressEl = document.getElementById('progress');
+
+    function setNode(id){
+      state.node = id;
+      const node = NODES[id];
+      qEl.textContent = node.q;
+      hintEl.textContent = node.hint || '';
+      // Toggle custom buttons for research node
+      if(node.custom){
+        yesBtn.textContent = 'Accept now ✅'; yesBtn.className = 'yes';
+        noBtn.textContent = 'Refer / Decline 🙅'; noBtn.className = 'no';
+      } else {
+        yesBtn.textContent = 'Yes ✔'; yesBtn.className = 'yes';
+        noBtn.textContent = 'No ✖'; noBtn.className = 'no';
+      }
+      renderProgress();
+    }
+
+    function addChip(text){
+      state.chips.push(text);
+      const span = document.createElement('span');
+      span.className = 'chip';
+      span.textContent = text;
+      chipsEl.appendChild(span);
+    }
+
+    function renderProgress(){
+      progressEl.innerHTML = '';
+      const order = ['availability','schedule','frequency','fit','knowledge'];
+      order.forEach(id => {
+        const dot = document.createElement('div');
+        dot.className = 'dot' + (state.answers[id] !== undefined || state.node === id ? ' active' : '');
+        progressEl.appendChild(dot);
+      });
+    }
+
+    function finish(outcome){
+      addChip('Outcome: ' + outcome);
+      logDecision(outcome);
+      if(outcome.toLowerCase().includes('accept')) fireworks();
+      setTimeout(()=>{
+        // soft reset for the next client
+        resetFlow(false);
+      }, 1200);
+    }
+
+    yesBtn.addEventListener('click', ()=>{
+      const node = NODES[state.node];
+      if(node.id === 'research'){
+        addChip('Research→Accept');
+        finish('Accept client');
+        return;
+      }
+      state.answers[node.id] = true;
+      addChip(node.q + ' → Yes');
+      if(node.yesEnd){
+        finish(node.yesEnd);
+      } else {
+        setNode(node.yes);
+      }
+    });
+
+    noBtn.addEventListener('click', ()=>{
+      const node = NODES[state.node];
+      if(node.id === 'research'){
+        addChip('Research→Refer/Decline');
+        finish(document.getElementById('referSelect').value);
+        return;
+      }
+      state.answers[node.id] = false;
+      addChip(node.q + ' → No');
+      if(node.noEnd){
+        finish(node.noEnd);
+      } else if(node.no){
+        setNode(node.no);
+      } else {
+        finish('Refer / Decline');
+      }
+    });
+
+    function resetFlow(clearChips=true){
+      state = {node:'availability', answers:{}, chips: clearChips?[]:state.chips};
+      if(clearChips){ chipsEl.innerHTML=''; }
+      setNode('availability');
+    }
+    resetBtn.addEventListener('click', ()=> resetFlow());
+
+    // ---- Local Log ----
+    const logBody = document.getElementById('logBody');
+    const clientId = document.getElementById('clientId');
+    const exportBtn = document.getElementById('exportCsv');
+    const clearBtn = document.getElementById('clearLog');
+
+    function loadLog(){
+      const raw = localStorage.getItem('clientDecisions') || '[]';
+      try{ return JSON.parse(raw);}catch{ return []; }
+    }
+    function saveLog(items){
+      localStorage.setItem('clientDecisions', JSON.stringify(items));
+    }
+
+    function logDecision(outcome){
+      const items = loadLog();
+      const item = {
+        date: new Date().toISOString(),
+        client: clientId.value.trim() || '—',
+        outcome,
+        path: {...state.answers}
+      };
+      items.unshift(item);
+      saveLog(items);
+      renderLog();
+    }
+
+    function renderLog(){
+      const items = loadLog();
+      logBody.innerHTML = '';
+      for(const it of items){
+        const tr = document.createElement('tr');
+        const d = new Date(it.date);
+        const date = d.toLocaleString();
+        const pathNotes = Object.entries(it.path).map(([k,v])=>`${labelFor(k)}:${v?'Y':'N'}`).join(' · ');
+        tr.innerHTML = `
+          <td>${date}</td>
+          <td>${escapeHtml(it.client)}</td>
+          <td>${pill(it.outcome)}</td>
+          <td>${escapeHtml(pathNotes)}</td>
+        `;
+        logBody.appendChild(tr);
+      }
+    }
+
+    function labelFor(id){
+      return {
+        availability:'Avail',
+        schedule:'Sched',
+        frequency:'Freq',
+        fit:'Fit',
+        knowledge:'Know'
+      }[id] || id;
+    }
+
+    function pill(text){
+      const t = text.toLowerCase();
+      let cls = 'wait';
+      if(t.includes('accept')) cls = 'accept';
+      else if(t.includes('decline')) cls = 'decline';
+      else if(t.includes('refer')) cls = 'wait';
+      else if(t.includes('waitlist')) cls = 'wait';
+      return `<span class="pill ${cls}">${escapeHtml(text)}</span>`;
+    }
+
+    function escapeHtml(s){
+      return s.replace(/[&<>"']/g, (c)=>({
+        '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'
+      }[c]));
+    }
+
+    // Export CSV
+    exportBtn.addEventListener('click', ()=>{
+      const items = loadLog();
+      const rows = [
+        ['date','client','outcome','availability','schedule','frequency','fit','knowledge']
+      ];
+      items.forEach(it=>{
+        rows.push([
+          it.date,
+          it.client,
+          it.outcome,
+          bool(it.path.availability),
+          bool(it.path.schedule),
+          bool(it.path.frequency),
+          bool(it.path.fit),
+          bool(it.path.knowledge)
+        ]);
+      });
+      const csv = rows.map(r=>r.map(csvEscape).join(',')).join('\n');
+      download('intake-decisions.csv', csv, 'text/csv');
+    });
+
+    function csvEscape(v){
+      v = (v==null?'':String(v));
+      if(/[",\n]/.test(v)) return '"'+v.replace(/"/g,'""')+'"';
+      return v;
+    }
+    function bool(v){ return v===true ? 'Y' : v===false ? 'N' : ''; }
+
+    // Clear log
+    clearBtn.addEventListener('click', ()=>{
+      if(confirm('Clear the local log? This cannot be undone.')){
+        saveLog([]); renderLog();
+      }
+    });
+
+    // Tiny emoji fireworks for Accept
+    function fireworks(){
+      const conf = document.getElementById('confetti');
+      for(let i=0;i<42;i++){
+        const el = document.createElement('i');
+        el.textContent = ['✨','🌟','🎉','💫','🟦','🟧','🟩'][Math.floor(Math.random()*7)];
+        el.style.left = Math.random()*100+'vw';
+        el.style.top = '30vh';
+        el.style.fontSize = (12 + Math.random()*20)+'px';
+        el.style.opacity = 1;
+        conf.appendChild(el);
+        const tx = (Math.random()*2-1) * 120;
+        const ty = 160 + Math.random()*120;
+        const rot = (Math.random()*360)|0;
+        el.animate([
+          { transform:`translate(0,0) rotate(0deg)`, opacity:1 },
+          { transform:`translate(${tx}px, ${ty}px) rotate(${rot}deg)`, opacity:0 }
+        ], { duration:900 + Math.random()*600, easing:'cubic-bezier(.2,.6,.2,1)' }).onfinish = ()=> el.remove();
+      }
+    }
+
+    // Initialize
+    setNode('availability');
+    renderLog();
+  </script>
+</body>
+</html>
